@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dice Mockup — dopasowanie wielokątów twarzy</title>
+<style>
+  :root { --bg:#161a1f; --panel:#222a33; --line:#3d4b5a; --accent:#ff5577; --fg:#e6edf3; --muted:#9fb0c0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--fg); padding:16px; }
+  h1 { font-size:18px; margin:0 0 4px; color:var(--accent); }
+  p.lead { margin:0 0 14px; color:var(--muted); max-width:760px; }
+  code { background:#0d1014; padding:1px 5px; border-radius:4px; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+  .tabs button { background:var(--panel); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 12px; cursor:pointer; font-weight:600; }
+  .tabs button.active { background:var(--accent); color:#1a0a10; border-color:var(--accent); }
+  .stage { display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start; }
+  canvas { flex:none; width:460px; height:460px; background:repeating-conic-gradient(#2a323c 0% 25%, #222a33 0% 50%) 0 0/30px 30px; border:1px solid var(--line); border-radius:8px; touch-action:none; cursor:crosshair; }
+  .controls { min-width:280px; max-width:340px; }
+  .ctl { margin-bottom:12px; }
+  .ctl label { display:block; font-weight:600; margin-bottom:4px; }
+  .row { display:flex; align-items:center; gap:8px; }
+  input[type=range] { flex:1; }
+  input[type=number] { width:84px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:4px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+  .actions button { background:var(--accent); color:#1a0a10; border:none; border-radius:6px; padding:8px 14px; cursor:pointer; font-weight:700; }
+  .actions button.secondary { background:var(--panel); color:var(--fg); border:1px solid var(--line); }
+  textarea { width:100%; height:120px; margin-top:8px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:8px; font-family:monospace; font-size:12px; }
+  .legend { color:var(--muted); font-size:12px; margin-top:8px; }
+  .legend b { color:var(--accent); }
+  .info { font-size:12px; margin-top:6px; min-height:16px; }
+</style>
+</head>
+<body>
+  <h1>Dice Mockup — dopasowanie wielokątów twarzy</h1>
+  <p class="lead">
+    Przeciągaj <b>wierzchołki</b> (białe kropki) albo użyj <b>skali / offsetu</b>, aż obrys pokrył się
+    z realną krawędzią twarzy. Punkt odniesienia jest w Foundry: po <b>Zapisz i przepal</b> przeładuj
+    świat i sprawdź, czy czarny kontur trzyma się <b>czerwonej fazy</b> kości. Iteruj.
+    Uruchom przez <code>python tools/serve.py</code> → <code>http://localhost:8778/tools/fit/index.html</code>.
+  </p>
+
+  <div class="tabs" id="tabs"></div>
+  <div class="stage">
+    <canvas id="cv" width="460" height="460"></canvas>
+    <div class="controls">
+      <div class="ctl">
+        <label>Skala (wokół środka) — <span id="scaleVal">1.00</span></label>
+        <div class="row"><input type="range" id="scale" min="0.6" max="1.4" step="0.005" value="1"><input type="number" id="scaleNum" min="0.3" max="2" step="0.005" value="1"></div>
+      </div>
+      <div class="ctl">
+        <div class="row" style="gap:16px;">
+          <div><div class="row"><span style="width:54px;">offset X</span><input type="number" id="offX" step="0.002" value="0"></div></div>
+          <div><div class="row"><span style="width:54px;">offset Y</span><input type="number" id="offY" step="0.002" value="0"></div></div>
+        </div>
+        <div class="legend">Skala/offset działają na <b>kopię oryginału</b>; przeciąganie wierzchołków nadpisuje punktowo.</div>
+      </div>
+      <div class="ctl" id="coinCtl" style="display:none;">
+        <label>Promień monety (d2) — <span id="radVal"></span></label>
+        <input type="range" id="rad" min="0.2" max="0.5" step="0.005" style="width:100%;">
+      </div>
+
+      <div class="ctl">
+        <label>Podkład</label>
+        <div class="row"><label style="font-weight:400;"><input type="checkbox" id="showFace" checked> pokaż mockup twarzy</label></div>
+        <div class="row" style="margin-top:6px;"><span style="width:84px;">obraz odniesienia</span><input type="file" id="refImg" accept="image/*"></div>
+        <div class="row" style="margin-top:6px;"><span style="width:84px;">krycie</span><input type="range" id="refOp" min="0" max="1" step="0.05" value="0.75"><button id="refClear" class="secondary" style="padding:4px 8px;">×</button></div>
+        <div class="legend">Wczytaj zrzut realnej twarzy z Foundry (przycięty do twarzy) i przeciągnij wierzchołki na jej krawędzie — albo regulluj wprost na mockupie.</div>
+      </div>
+
+      <div class="actions">
+        <button id="reset" class="secondary">Reset tej kości</button>
+        <button id="save">Zapisz i przepal</button>
+        <button id="export" class="secondary">Pobierz polygons.json</button>
+      </div>
+      <div class="info" id="info"></div>
+
+      <div class="ctl" style="margin-top:14px;">
+        <label>Wielokąt aktywnej kości (podgląd)</label>
+        <textarea id="json" spellcheck="false" readonly></textarea>
+      </div>
+      <div class="legend"><b>Czerwony</b> obrys = aktualny wielokąt. Białe kropki = wierzchołki do przeciągania.</div>
+    </div>
+  </div>
+
+<script>
+"use strict";
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d"), S = cv.width;
+const el = (id) => document.getElementById(id);
+const round = (n) => Math.round(n * 1000) / 1000;
+
+let CFG = null, ORDER = [], active = null;
+let original = {};           // pristine polygon per die (for scale/offset base + reset)
+let drag = -1;
+const faceCache = {};        // baked mockup face image per die
+let refImage = null;         // user-loaded reference screenshot
+
+// Minimal embedded fallback so the tool still works opened as file:// (no server).
+const DEFAULTS = {"cell":400,"dice":{
+  "d2":{"faces":2,"cols":2,"shape":"coin","radius":0.48,"polygon":null},
+  "d4":{"faces":4,"cols":2,"shape":"d4","polygon":[[0.5,0.0],[0.992,0.851],[0.009,0.851]],"triplets":[[2,4,3],[1,3,4],[2,1,4],[1,2,3]]},
+  "d6":{"faces":6,"cols":3,"polygon":[[0.013,0.012],[0.99,0.012],[0.99,0.989],[0.013,0.989]]},
+  "d8":{"faces":8,"cols":4,"polygon":[[0.503,0.003],[0.968,0.808],[0.038,0.808]]},
+  "d10":{"faces":10,"cols":5,"numbers":["0","1","2","3","4","5","6","7","8","9"],"polygon":[[0.496,0.003],[0.86,0.774],[0.496,0.955],[0.132,0.774]]},
+  "d12":{"faces":12,"cols":4,"polygon":[[0.5,0.004],[0.992,0.361],[0.804,0.938],[0.197,0.938],[0.009,0.361]]},
+  "d20":{"faces":20,"cols":5,"polygon":[[0.501,0.002],[0.999,0.864],[0.003,0.864]]}}};
+
+async function boot() {
+  try {
+    CFG = await (await fetch("../../data/polygons.json?" + Date.now())).json();
+  } catch (e) {
+    CFG = JSON.parse(JSON.stringify(DEFAULTS));
+    info("Nie wczytano polygons.json (otwórz przez 'python tools/serve.py'). Użyto wbudowanych domyślnych.", false);
+  }
+  ORDER = Object.keys(CFG.dice);
+  ORDER.forEach((k) => { original[k] = clone(CFG.dice[k].polygon); });
+  active = ORDER.includes("d20") ? "d20" : ORDER[0];
+  buildTabs(); selectDie(active);
+}
+const clone = (p) => (p ? p.map((v) => v.slice()) : null);
+
+function faceImg(die) {
+  if (faceCache[die]) return faceCache[die];
+  const img = new Image();
+  img.onload = draw; img.onerror = () => {};
+  img.src = `../../textures/${die}f1.webp?` + Date.now();
+  faceCache[die] = img;
+  return img;
+}
+
+function buildTabs() {
+  const t = el("tabs"); t.innerHTML = "";
+  ORDER.forEach((k) => {
+    const b = document.createElement("button");
+    b.textContent = k; b.onclick = () => selectDie(k);
+    t.appendChild(b);
+  });
+}
+function selectDie(k) {
+  active = k;
+  [...el("tabs").children].forEach((c) => c.className = c.textContent === k ? "active" : "");
+  const coin = CFG.dice[k].shape === "coin" || !CFG.dice[k].polygon;
+  el("coinCtl").style.display = coin ? "" : "none";
+  el("scale").value = el("scaleNum").value = 1; el("scaleVal").textContent = "1.00";
+  el("offX").value = 0; el("offY").value = 0;
+  if (coin) { el("rad").value = CFG.dice[k].radius ?? 0.48; el("radVal").textContent = round(+el("rad").value); }
+  faceImg(k); // preload mockup backdrop
+  sync(); draw();
+}
+
+// apply scale+offset to a copy of the pristine polygon
+function applyTransform() {
+  const k = active, base = original[k];
+  if (!base) return;
+  const sc = parseFloat(el("scale").value) || 1;
+  const ox = parseFloat(el("offX").value) || 0, oy = parseFloat(el("offY").value) || 0;
+  const cx = base.reduce((s, p) => s + p[0], 0) / base.length;
+  const cy = base.reduce((s, p) => s + p[1], 0) / base.length;
+  CFG.dice[k].polygon = base.map(([x, y]) => [
+    clamp(cx + (x - cx) * sc + ox), clamp(cy + (y - cy) * sc + oy)
+  ]);
+  sync(); draw();
+}
+const clamp = (n) => Math.max(0, Math.min(1, n));
+
+function toPx(p) { return [p[0] * S, p[1] * S]; }
+function fromPx(x, y) { return [clamp(x / S), clamp(y / S)]; }
+
+function draw() {
+  ctx.clearRect(0, 0, S, S);
+  // light card so the dark mockup outline + numbers are visible
+  ctx.fillStyle = "#edf0f3"; ctx.fillRect(0, 0, S, S);
+
+  // backdrop: user reference screenshot, else the baked mockup face
+  const op = parseFloat(el("refOp").value);
+  if (refImage) {
+    ctx.globalAlpha = op; ctx.drawImage(refImage, 0, 0, S, S); ctx.globalAlpha = 1;
+  } else if (el("showFace").checked) {
+    const im = faceImg(active);
+    if (im.complete && im.naturalWidth) { ctx.globalAlpha = op; ctx.drawImage(im, 0, 0, S, S); ctx.globalAlpha = 1; }
+  }
+
+  ctx.strokeStyle = "rgba(70,90,110,0.45)"; ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, S - 1, S - 1);
+  ctx.strokeStyle = "rgba(70,90,110,0.14)";
+  for (let g = 1; g < 10; g++) { const v = g * S / 10; ctx.beginPath(); ctx.moveTo(v, 0); ctx.lineTo(v, S); ctx.moveTo(0, v); ctx.lineTo(S, v); ctx.stroke(); }
+
+  const spec = CFG.dice[active];
+  ctx.beginPath();
+  if (spec.polygon) {
+    spec.polygon.forEach((p, i) => { const [x, y] = toPx(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.closePath();
+  } else {
+    const r = (spec.radius ?? 0.48) * S; ctx.arc(S / 2, S / 2, r, 0, Math.PI * 2);
+  }
+  ctx.save();
+  ctx.fillStyle = "rgba(255,85,119,0.10)"; ctx.fill();
+  ctx.strokeStyle = "#ff5577"; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.restore();
+
+  if (spec.polygon) spec.polygon.forEach((p, i) => {
+    const [x, y] = toPx(p);
+    ctx.beginPath(); ctx.arc(x, y, drag === i ? 9 : 6, 0, Math.PI * 2);
+    ctx.fillStyle = drag === i ? "#ffd24a" : "#ffffff"; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = "#1a0a10"; ctx.stroke();
+  });
+}
+
+function sync() {
+  el("json").value = JSON.stringify(CFG.dice[active].polygon, null, 0)
+    .replace(/\],\[/g, "],\n [").replace(/^\[\[/, "[\n [").replace(/\]\]$/, "]\n]");
+}
+
+// ---- vertex dragging ----
+function hit(mx, my) {
+  const spec = CFG.dice[active]; if (!spec.polygon) return -1;
+  for (let i = 0; i < spec.polygon.length; i++) {
+    const [x, y] = toPx(spec.polygon[i]);
+    if (Math.hypot(mx - x, my - y) < 12) return i;
+  }
+  return -1;
+}
+function evtPos(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * S / r.width, (e.clientY - r.top) * S / r.height]; }
+cv.addEventListener("pointerdown", (e) => { const [mx, my] = evtPos(e); drag = hit(mx, my); if (drag >= 0) { cv.setPointerCapture(e.pointerId); draw(); } });
+cv.addEventListener("pointermove", (e) => {
+  if (drag < 0) return;
+  const [mx, my] = evtPos(e);
+  CFG.dice[active].polygon[drag] = fromPx(mx, my);
+  sync(); draw();
+});
+cv.addEventListener("pointerup", () => { drag = -1; draw(); });
+
+// ---- controls ----
+el("scale").addEventListener("input", (e) => { el("scaleNum").value = e.target.value; el("scaleVal").textContent = (+e.target.value).toFixed(2); applyTransform(); });
+el("scaleNum").addEventListener("input", (e) => { el("scale").value = e.target.value; el("scaleVal").textContent = (+e.target.value).toFixed(2); applyTransform(); });
+el("offX").addEventListener("input", applyTransform);
+el("offY").addEventListener("input", applyTransform);
+el("rad").addEventListener("input", (e) => { CFG.dice[active].radius = +e.target.value; el("radVal").textContent = round(+e.target.value); draw(); });
+el("reset").addEventListener("click", () => { CFG.dice[active].polygon = clone(original[active]); selectDie(active); });
+
+el("showFace").addEventListener("change", draw);
+el("refOp").addEventListener("input", draw);
+el("refImg").addEventListener("change", (e) => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const img = new Image(); img.onload = () => { refImage = img; draw(); }; img.src = URL.createObjectURL(f);
+});
+el("refClear").addEventListener("click", () => { refImage = null; el("refImg").value = ""; draw(); });
+
+function download() {
+  const blob = new Blob([JSON.stringify(CFG, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "polygons.json"; a.click(); URL.revokeObjectURL(a.href);
+}
+el("export").addEventListener("click", download);
+
+const info = (m, ok) => { const e = el("info"); e.style.color = ok ? "#7fd18a" : "#e0a35a"; e.textContent = m; };
+el("save").addEventListener("click", async () => {
+  info("Przepalam…", true);
+  try {
+    const r = await fetch("/bake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(CFG) });
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.error || j.log || ("HTTP " + r.status));
+    info("Przepalono. Przeładuj świat w Foundry i porównaj z czerwoną krawędzią.", true);
+  } catch (err) {
+    download();
+    info("Serwer niedostępny — uruchom 'python tools/serve.py'. Tymczasowo pobrano polygons.json.", false);
+  }
+});
+
+boot();
+</script>
+</body>
+</html>
