@@ -91,6 +91,7 @@ const round = (n) => Math.round(n * 1000) / 1000;
 
 let CFG = null, ORDER = [], active = null;
 let original = {};           // pristine polygon per die (for reset)
+let originalRadius = {};     // pristine coin radius per die (for reset)
 let base = {};               // committed polygon per die = scale/offset base (includes drags)
 let drag = -1;
 const faceCache = {};        // baked mockup face image per die
@@ -114,7 +115,7 @@ async function boot() {
     info("Nie wczytano polygons.json (otwórz przez 'python tools/serve.py'). Użyto wbudowanych domyślnych.", false);
   }
   ORDER = Object.keys(CFG.dice);
-  ORDER.forEach((k) => { original[k] = clone(CFG.dice[k].polygon); base[k] = clone(CFG.dice[k].polygon); });
+  ORDER.forEach((k) => { original[k] = clone(CFG.dice[k].polygon); base[k] = clone(CFG.dice[k].polygon); originalRadius[k] = CFG.dice[k].radius; });
   active = ORDER.includes("d20") ? "d20" : ORDER[0];
   buildTabs(); selectDie(active);
 }
@@ -247,7 +248,11 @@ el("scaleNum").addEventListener("input", (e) => { el("scale").value = e.target.v
 el("offX").addEventListener("input", applyTransform);
 el("offY").addEventListener("input", applyTransform);
 el("rad").addEventListener("input", (e) => { CFG.dice[active].radius = +e.target.value; el("radVal").textContent = round(+e.target.value); draw(); });
-el("reset").addEventListener("click", () => { CFG.dice[active].polygon = clone(original[active]); selectDie(active); });
+el("reset").addEventListener("click", () => {
+  CFG.dice[active].polygon = clone(original[active]);
+  if (originalRadius[active] === undefined) delete CFG.dice[active].radius; else CFG.dice[active].radius = originalRadius[active];
+  selectDie(active);
+});
 
 el("showFace").addEventListener("change", draw);
 el("refOp").addEventListener("input", draw);
