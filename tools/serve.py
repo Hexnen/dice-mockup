@@ -28,6 +28,11 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.rstrip("/") != "/bake":
             self.send_error(404)
             return
+        # only the fit tool's JSON POST: a cross-site "simple" (text/plain) POST from any web
+        # page would otherwise overwrite data/polygons.json and re-bake without a CORS preflight
+        if not self.headers.get("Content-Type", "").startswith("application/json"):
+            self.send_error(415)
+            return
         try:
             n = int(self.headers.get("Content-Length", 0))
             payload = json.loads(self.rfile.read(n) or b"{}")

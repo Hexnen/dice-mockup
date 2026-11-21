@@ -102,7 +102,7 @@ const DEFAULTS = {"cell":400,"dice":{
   "d4":{"faces":4,"cols":2,"shape":"d4","polygon":[[0.5,0.0],[0.992,0.851],[0.009,0.851]],"triplets":[[2,4,3],[1,3,4],[2,1,4],[1,2,3]]},
   "d6":{"faces":6,"cols":3,"polygon":[[0.013,0.012],[0.99,0.012],[0.99,0.989],[0.013,0.989]]},
   "d8":{"faces":8,"cols":4,"polygon":[[0.503,0.003],[0.968,0.808],[0.038,0.808]]},
-  "d10":{"faces":10,"cols":5,"numbers":["0","1","2","3","4","5","6","7","8","9"],"polygon":[[0.496,0.003],[0.86,0.774],[0.496,0.955],[0.132,0.774]]},
+  "d10":{"faces":10,"cols":5,"numbers":["1","2","3","4","5","6","7","8","9","0"],"polygon":[[0.496,0.003],[0.86,0.774],[0.496,0.955],[0.132,0.774]]},
   "d12":{"faces":12,"cols":4,"polygon":[[0.5,0.004],[0.992,0.361],[0.804,0.938],[0.197,0.938],[0.009,0.361]]},
   "d20":{"faces":20,"cols":5,"polygon":[[0.501,0.002],[0.999,0.864],[0.003,0.864]]}}};
 
@@ -270,6 +270,7 @@ el("save").addEventListener("click", async () => {
     const r = await fetch("/bake", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(CFG) });
     const j = await r.json();
     if (!r.ok || !j.ok) throw new Error(j.error || j.log || ("HTTP " + r.status));
+    Object.keys(faceCache).forEach((k) => delete faceCache[k]); draw(); // show the re-baked faces
     info("Przepalono. Przeładuj świat w Foundry i porównaj z czerwoną krawędzią.", true);
   } catch (err) {
     download();
