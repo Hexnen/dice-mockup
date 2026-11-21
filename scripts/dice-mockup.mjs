@@ -19,7 +19,7 @@ Hooks.once("diceSoNiceReady", (dice3d) => {
       background: "#f2f2f2", // shows through the transparent parts of each template
       edge: "#ff0044",       // bright bevel/chamfer = the REAL face boundary to compare to
       outline: "#ff0044",
-      material: "plastic",
+      material: "stone",   // never "plastic" (standing preference for all dice)
       font: "Arial"
     },
     "preferred"
