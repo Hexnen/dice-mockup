@@ -90,7 +90,8 @@ const el = (id) => document.getElementById(id);
 const round = (n) => Math.round(n * 1000) / 1000;
 
 let CFG = null, ORDER = [], active = null;
-let original = {};           // pristine polygon per die (for scale/offset base + reset)
+let original = {};           // pristine polygon per die (for reset)
+let base = {};               // committed polygon per die = scale/offset base (includes drags)
 let drag = -1;
 const faceCache = {};        // baked mockup face image per die
 let refImage = null;         // user-loaded reference screenshot
@@ -113,7 +114,7 @@ async function boot() {
     info("Nie wczytano polygons.json (otwórz przez 'python tools/serve.py'). Użyto wbudowanych domyślnych.", false);
   }
   ORDER = Object.keys(CFG.dice);
-  ORDER.forEach((k) => { original[k] = clone(CFG.dice[k].polygon); });
+  ORDER.forEach((k) => { original[k] = clone(CFG.dice[k].polygon); base[k] = clone(CFG.dice[k].polygon); });
   active = ORDER.includes("d20") ? "d20" : ORDER[0];
   buildTabs(); selectDie(active);
 }
@@ -137,7 +138,10 @@ function buildTabs() {
   });
 }
 function selectDie(k) {
+  // commit the current (scaled/offset/dragged) polygon so the sliders restart from it
+  if (active && CFG.dice[active]) base[active] = clone(CFG.dice[active].polygon);
   active = k;
+  base[k] = clone(CFG.dice[k].polygon);
   [...el("tabs").children].forEach((c) => c.className = c.textContent === k ? "active" : "");
   const coin = CFG.dice[k].shape === "coin" || !CFG.dice[k].polygon;
   el("coinCtl").style.display = coin ? "" : "none";
@@ -150,13 +154,13 @@ function selectDie(k) {
 
 // apply scale+offset to a copy of the pristine polygon
 function applyTransform() {
-  const k = active, base = original[k];
-  if (!base) return;
+  const k = active, b = base[k];
+  if (!b) return;
   const sc = parseFloat(el("scale").value) || 1;
   const ox = parseFloat(el("offX").value) || 0, oy = parseFloat(el("offY").value) || 0;
-  const cx = base.reduce((s, p) => s + p[0], 0) / base.length;
-  const cy = base.reduce((s, p) => s + p[1], 0) / base.length;
-  CFG.dice[k].polygon = base.map(([x, y]) => [
+  const cx = b.reduce((s, p) => s + p[0], 0) / b.length;
+  const cy = b.reduce((s, p) => s + p[1], 0) / b.length;
+  CFG.dice[k].polygon = b.map(([x, y]) => [
     clamp(cx + (x - cx) * sc + ox), clamp(cy + (y - cy) * sc + oy)
   ]);
   sync(); draw();
@@ -227,7 +231,15 @@ cv.addEventListener("pointermove", (e) => {
   CFG.dice[active].polygon[drag] = fromPx(mx, my);
   sync(); draw();
 });
-cv.addEventListener("pointerup", () => { drag = -1; draw(); });
+// a drag edits the committed polygon: make it the new scale/offset base so a later slider
+// move does not snap back to the pre-drag shape
+function endDrag() {
+  if (drag < 0) return;
+  drag = -1;
+  selectDie(active);
+}
+cv.addEventListener("pointerup", endDrag);
+cv.addEventListener("pointercancel", endDrag);
 
 // ---- controls ----
 el("scale").addEventListener("input", (e) => { el("scaleNum").value = e.target.value; el("scaleVal").textContent = (+e.target.value).toFixed(2); applyTransform(); });
