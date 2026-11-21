@@ -157,7 +157,8 @@ function selectDie(k) {
 function applyTransform() {
   const k = active, b = base[k];
   if (!b) return;
-  const sc = parseFloat(el("scale").value) || 1;
+  // read the number box: the slider clamps to 0.6..1.4, so a typed 0.3..2 value would be lost
+  const sc = parseFloat(el("scaleNum").value) || 1;
   const ox = parseFloat(el("offX").value) || 0, oy = parseFloat(el("offY").value) || 0;
   const cx = b.reduce((s, p) => s + p[0], 0) / b.length;
   const cy = b.reduce((s, p) => s + p[1], 0) / b.length;
