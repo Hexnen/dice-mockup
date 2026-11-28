@@ -1,6 +1,6 @@
 {
   "id": "dice-mockup",
-  "title": "Dice Mockup (face-template fit check)",
+  "title": "Moinen's Dice Mockup (face-template fit check)",
   "description": "Renders the universal DSN face-template mockups (exact face polygons + numbers) onto the 3D dice, so you can verify the outlines fit the real face geometry.",
   "version": "1.0.2",
   "compatibility": {
